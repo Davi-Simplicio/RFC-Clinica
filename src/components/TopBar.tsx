@@ -1,13 +1,15 @@
 'use client';
 
 import React from 'react';
-import { Search, HelpCircle, Bell, X } from 'lucide-react';
+import { Search, HelpCircle, X } from 'lucide-react';
 import { Role } from '../types';
+import { getInitial, getRoleLabel } from '../utils/helpers';
 
 interface TopBarProps {
   searchQuery: string;
   onSearchChange: (query: string) => void;
   userRole: Role;
+  userName: string;
   onOpenHelp: () => void;
 }
 
@@ -15,20 +17,14 @@ export function TopBar({
   searchQuery,
   onSearchChange,
   userRole,
+  userName,
   onOpenHelp,
 }: TopBarProps) {
-  const getRoleDisplay = () => {
-    switch (userRole) {
-      case 'recepcionista':
-        return { name: 'Emília', role: 'Recepcionista', initial: 'E' };
-      case 'medica':
-        return { name: 'Dra. Ana Beatriz', role: 'Médica', initial: 'A' };
-      case 'enfermeira':
-        return { name: 'Carla Silva', role: 'Enfermeira', initial: 'C' };
-    }
+  const user = {
+    name: userName,
+    role: getRoleLabel(userRole),
+    initial: getInitial(userName),
   };
-
-  const user = getRoleDisplay();
 
   return (
     <header className="h-16 px-8 bg-white border-b border-[#F1F5F9] flex items-center justify-between gap-4 sticky top-0 z-30">

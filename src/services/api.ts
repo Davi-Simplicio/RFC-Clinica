@@ -1,12 +1,17 @@
 import {
   Appointment,
   AppointmentStatus,
+  NewAppointmentInput,
   Patient,
   PhoneContact,
+  Procedure,
+  Professional,
   Role,
 } from '../types';
+import { clearSession, getAuthToken } from './session';
+import { isoToBr } from '../utils/helpers';
 
-const API_BASE_URL =
+export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080/api';
 
 // ---- Backend DTO types ----
@@ -51,7 +56,7 @@ interface ApiAnamnese {
   sintomas: string | null;
 }
 
-interface ApiPacienteResponse {
+export interface ApiPacienteResponse {
   id: number;
   nomeCompleto: string;
   tratamento: string | null;
@@ -70,7 +75,7 @@ interface ApiPacienteResponse {
   anamnese: ApiAnamnese | null;
 }
 
-interface ApiAgendamentoResponse {
+export interface ApiAgendamentoResponse {
   id: number;
   protocolo: string;
   dataAtendimento: string; // YYYY-MM-DD
@@ -94,6 +99,21 @@ export interface AuthUserResponse {
   perfil: 'RECEPCIONISTA' | 'MEDICA' | 'ENFERMEIRA';
   registroProfissional: string | null;
   especialidade: string | null;
+  token: string | null;
+  tipoToken: string | null;
+  expiraEm: string | null;
+}
+
+/** Erro HTTP da API, com o status para tratamento especifico (ex.: 401). */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+    public readonly fieldErrors: Record<string, string> | null = null
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
 }
 
 // ---- Mappers ----
@@ -134,21 +154,8 @@ function parseOptionalInt(value: string): number | null {
   return Number.isNaN(n) ? null : n;
 }
 
-function formatDateBr(isoDate: string): string {
-  if (!isoDate) return '';
-  const parts = isoDate.split('-');
-  if (parts.length !== 3) return isoDate;
-  return `${parts[2]}/${parts[1]}/${parts[0]}`;
-}
-
-function parseDateIso(brOrIsoDate: string): string {
-  if (!brOrIsoDate) return '2026-09-01';
-  if (/^\d{4}-\d{2}-\d{2}$/.test(brOrIsoDate)) return brOrIsoDate;
-  const parts = brOrIsoDate.split('/');
-  if (parts.length === 3) {
-    return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
-  }
-  return '2026-09-01';
+function emptyToNull(value: string | null | undefined): string | null {
+  return value && value.trim() ? value.trim() : null;
 }
 
 function mapStatusFromApi(
@@ -167,13 +174,13 @@ export function mapRoleFromApi(perfil: AuthUserResponse['perfil']): Role {
   return perfil.toLowerCase() as Role;
 }
 
-function mapPatientFromApi(p: ApiPacienteResponse): Patient {
+export function mapPatientFromApi(p: ApiPacienteResponse): Patient {
   return {
     id: String(p.id),
     nomeCompleto: p.nomeCompleto,
-    tratamento: p.tratamento || 'Sra.',
-    genero: p.genero || 'Feminino',
-    dataNascimento: p.dataNascimento || '1990-01-01',
+    tratamento: p.tratamento || '',
+    genero: p.genero || '',
+    dataNascimento: p.dataNascimento || '',
     idadeCalculada: p.idade != null ? `${p.idade} anos` : undefined,
     estadoCivil: p.estadoCivil || '',
     cutis: p.cutis || '',
@@ -236,18 +243,19 @@ function mapPatientFromApi(p: ApiPacienteResponse): Patient {
   };
 }
 
-function mapPatientToApi(patient: Patient) {
+export function mapPatientToApi(patient: Patient) {
   return {
-    nomeCompleto: patient.nomeCompleto,
-    tratamento: patient.tratamento,
-    genero: patient.genero,
-    dataNascimento: patient.dataNascimento || '1990-01-01',
-    estadoCivil: patient.estadoCivil,
-    cutis: patient.cutis,
-    naturalidade: patient.naturalidade,
-    escolaridade: patient.escolaridade,
+    nomeCompleto: patient.nomeCompleto.trim(),
+    tratamento: emptyToNull(patient.tratamento),
+    genero: emptyToNull(patient.genero),
+    // Sem valor padrao: o back-end valida e devolve erro se ausente
+    dataNascimento: patient.dataNascimento || null,
+    estadoCivil: emptyToNull(patient.estadoCivil),
+    cutis: emptyToNull(patient.cutis),
+    naturalidade: emptyToNull(patient.naturalidade),
+    escolaridade: emptyToNull(patient.escolaridade),
     cpf: patient.cpf,
-    cns: patient.cns,
+    cns: emptyToNull(patient.cns),
     endereco: {
       cep: patient.endereco.cep,
       logradouro: patient.endereco.logradouro,
@@ -292,18 +300,20 @@ function mapPatientToApi(patient: Patient) {
   };
 }
 
-function mapAppointmentFromApi(a: ApiAgendamentoResponse): Appointment {
+export function mapAppointmentFromApi(a: ApiAgendamentoResponse): Appointment {
   return {
     id: String(a.id),
     protocolo: a.protocolo,
-    horario: a.horario ? a.horario.slice(0, 5) : '08:00',
+    horario: a.horario ? a.horario.slice(0, 5) : '',
     periodo: a.periodo === 'MANHA' ? 'MANHÃ' : 'TARDE',
     duracao: `${a.duracaoMinutos} min`,
-    data: formatDateBr(a.dataAtendimento),
+    data: isoToBr(a.dataAtendimento),
+    dataIso: a.dataAtendimento,
     pacienteId: String(a.pacienteId),
     pacienteNome: a.pacienteNome,
-    procedimento: a.procedimentoResumo || 'Consulta Clínica',
-    medica: a.profissionalNome || 'Dra. Ana Beatriz',
+    procedimento: a.procedimentoResumo || '',
+    medica: a.profissionalNome || '',
+    profissionalId: String(a.profissionalId),
     status: mapStatusFromApi(a.status),
   };
 }
@@ -312,27 +322,41 @@ function mapAppointmentFromApi(a: ApiAgendamentoResponse): Appointment {
 
 async function requestJson<T>(
   path: string,
-  options?: RequestInit
+  options?: RequestInit & { skipAuth?: boolean }
 ): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options?.headers || {}),
-    },
-  });
+  const token = options?.skipAuth ? null : getAuthToken();
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(options?.headers || {}),
+      },
+    });
+  } catch {
+    throw new ApiError(
+      `Não foi possível conectar à API (${API_BASE_URL}). Verifique se o back-end está em execução.`,
+      0
+    );
+  }
 
   if (!response.ok) {
     let message = `Erro HTTP ${response.status}`;
+    let fieldErrors: Record<string, string> | null = null;
     try {
       const errBody = await response.json();
-      if (errBody?.message) {
-        message = errBody.message;
-      }
+      if (errBody?.message) message = errBody.message;
+      if (errBody?.fieldErrors) fieldErrors = errBody.fieldErrors;
     } catch {
-      // ignore non-json error body
+      // corpo de erro nao-JSON
     }
-    throw new Error(message);
+    // Token ausente/expirado em rota protegida: encerra a sessao local
+    if (response.status === 401 && token) {
+      clearSession();
+    }
+    throw new ApiError(message, response.status, fieldErrors);
   }
 
   if (response.status === 204) {
@@ -351,6 +375,7 @@ export async function loginApi(
   return requestJson<AuthUserResponse>('/auth/login', {
     method: 'POST',
     body: JSON.stringify({ email, senha }),
+    skipAuth: true,
   });
 }
 
@@ -389,26 +414,29 @@ export async function fetchAppointmentsApi(): Promise<Appointment[]> {
   return data.map(mapAppointmentFromApi);
 }
 
-export async function createAppointmentApi(
-  appointment: Appointment,
-  encaixe = false
-): Promise<Appointment> {
-  const duracaoMin =
-    Number.parseInt(appointment.duracao.replace(/\D/g, ''), 10) || 20;
+export async function fetchProceduresApi(): Promise<Procedure[]> {
+  const data = await requestJson<Procedure[]>('/procedimentos');
+  return data.filter((p) => p.ativo);
+}
 
+export async function fetchProfessionalsApi(): Promise<Professional[]> {
+  return requestJson<Professional[]>('/profissionais');
+}
+
+export async function createAppointmentApi(
+  input: NewAppointmentInput
+): Promise<Appointment> {
   const data = await requestJson<ApiAgendamentoResponse>('/agendamentos', {
     method: 'POST',
     body: JSON.stringify({
-      protocolo: appointment.protocolo,
-      dataAtendimento: parseDateIso(appointment.data),
-      horario: appointment.horario,
-      periodo: appointment.periodo === 'MANHÃ' ? 'MANHA' : 'TARDE',
-      duracaoMinutos: duracaoMin,
-      status: mapStatusToApi(appointment.status),
-      encaixe,
-      pacienteId: Number(appointment.pacienteId),
-      profissionalNome: appointment.medica,
-      procedimentoNome: appointment.procedimento,
+      dataAtendimento: input.dataIso,
+      horario: input.horario,
+      duracaoMinutos: input.duracaoMinutos,
+      status: 'MARCADO',
+      encaixe: input.encaixe,
+      pacienteId: Number(input.pacienteId),
+      profissionalId: input.profissionalId,
+      procedimentoIds: [input.procedimentoId],
     }),
   });
   return mapAppointmentFromApi(data);

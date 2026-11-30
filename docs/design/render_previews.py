@@ -1,3 +1,6 @@
+# Gera previews PNG/HTML dos SVGs de design. Execute a partir de docs/design:
+#   cd docs/design && python render_previews.py
+
 import os
 import subprocess
 import xml.etree.ElementTree as ET

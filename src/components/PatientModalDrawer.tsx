@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   X,
   MessageSquare,
@@ -24,14 +24,20 @@ import {
   formatCEP,
   formatPhone,
   fetchCepAddress,
+  isValidCpf,
+  todayIso,
 } from '../utils/helpers';
 
+/**
+ * Gaveta da paciente. O estado do formulario e inicializado a partir das props:
+ * o componente pai deve renderiza-lo com `key` da paciente/agendamento para reiniciar o formulario.
+ */
 interface PatientModalDrawerProps {
-  isOpen: boolean;
   onClose: () => void;
-  patient: Patient | null;
+  patient: Patient;
   appointment?: Appointment | null;
-  onSavePatient: (updatedPatient: Patient) => void;
+  /** Retorna true quando a API confirmou a gravacao. */
+  onSavePatient: (updatedPatient: Patient) => Promise<boolean>;
   onUpdateStatus?: (appointmentId: string, status: AppointmentStatus) => void;
   onOpenWhatsApp: () => void;
 }
@@ -39,7 +45,6 @@ interface PatientModalDrawerProps {
 type TabType = 'dados_pessoais' | 'endereco' | 'contatos' | 'recepcao' | 'anamnese';
 
 export function PatientModalDrawer({
-  isOpen,
   onClose,
   patient,
   appointment,
@@ -48,21 +53,14 @@ export function PatientModalDrawer({
   onOpenWhatsApp,
 }: PatientModalDrawerProps) {
   const [activeTab, setActiveTab] = useState<TabType>('dados_pessoais');
-  const [formData, setFormData] = useState<Patient | null>(null);
-  const [currentStatus, setCurrentStatus] = useState<AppointmentStatus>('marcado');
+  const [formData, setFormData] = useState<Patient>(() => structuredClone(patient));
+  const [currentStatus, setCurrentStatus] = useState<AppointmentStatus>(
+    appointment?.status ?? 'marcado'
+  );
   const [cepLoading, setCepLoading] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
-
-  useEffect(() => {
-    if (patient) {
-      setFormData(JSON.parse(JSON.stringify(patient)));
-    }
-    if (appointment) {
-      setCurrentStatus(appointment.status);
-    }
-  }, [patient, appointment]);
-
-  if (!isOpen || !formData) return null;
+  const [isSaving, setIsSaving] = useState(false);
+  const [validationError, setValidationError] = useState<string | null>(null);
 
   const handleStatusChange = (newStatus: AppointmentStatus) => {
     setCurrentStatus(newStatus);
@@ -112,8 +110,25 @@ export function PatientModalDrawer({
     });
   };
 
-  const handleSave = () => {
-    onSavePatient(formData);
+  const validate = (): string | null => {
+    if (!formData.nomeCompleto.trim()) return 'Informe o nome completo da paciente.';
+    if (!formData.dataNascimento) return 'Informe a data de nascimento.';
+    if (formData.dataNascimento >= todayIso()) return 'A data de nascimento deve estar no passado.';
+    if (!isValidCpf(formData.cpf)) return 'CPF inválido. Verifique os dígitos informados.';
+    if (formData.recepcao.dum && formData.recepcao.dum > todayIso()) {
+      return 'A D.U.M. não pode estar no futuro.';
+    }
+    return null;
+  };
+
+  const handleSave = async () => {
+    const error = validate();
+    setValidationError(error);
+    if (error) return;
+    setIsSaving(true);
+    const ok = await onSavePatient(formData);
+    setIsSaving(false);
+    if (!ok) return;
     setSaveSuccess(true);
     setTimeout(() => {
       setSaveSuccess(false);
@@ -121,7 +136,7 @@ export function PatientModalDrawer({
     }, 600);
   };
 
-  const calculatedAge = calculateAge(formData.dataNascimento) || '41 anos';
+  const calculatedAge = calculateAge(formData.dataNascimento);
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-xs transition-opacity animate-in fade-in duration-200">
@@ -141,17 +156,25 @@ export function PatientModalDrawer({
                   {formData.nomeCompleto}
                 </h2>
               </div>
-              <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-                <span className="px-2 py-0.5 rounded-md bg-[#F1F5F9] text-[#475569] text-[11px] font-medium border border-[#E2E8F0]">
-                  {appointment?.protocolo || 'PROT-2026-0847'}
-                </span>
-                <span className="px-2 py-0.5 rounded-md bg-[#F1F5F9] text-[#475569] text-[11px] font-medium border border-[#E2E8F0]">
-                  {appointment?.data || '01/09/2026'} · {appointment?.duracao || '20 min'}
-                </span>
-              </div>
-              <p className="text-xs text-[#64748B] mt-1 font-medium">
-                {appointment?.procedimento || 'Exame de Mama e Preventivo'}
-              </p>
+              {appointment ? (
+                <>
+                  <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+                    <span className="px-2 py-0.5 rounded-md bg-[#F1F5F9] text-[#475569] text-[11px] font-medium border border-[#E2E8F0]">
+                      {appointment.protocolo}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md bg-[#F1F5F9] text-[#475569] text-[11px] font-medium border border-[#E2E8F0]">
+                      {appointment.data} · {appointment.duracao}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#64748B] mt-1 font-medium">
+                    {appointment.procedimento}
+                  </p>
+                </>
+              ) : (
+                <p className="text-xs text-[#64748B] mt-1.5 font-medium">
+                  {patient.id === 'new' ? 'Novo cadastro' : 'Sem agendamento selecionado'}
+                </p>
+              )}
             </div>
           </div>
 
@@ -719,7 +742,7 @@ export function PatientModalDrawer({
                             onChange={(e) => {
                               const updated = formData.telefones.map((t) =>
                                 t.id === tel.id
-                                  ? { ...t, tipo: e.target.value as any }
+                                  ? { ...t, tipo: e.target.value as PhoneContact['tipo'] }
                                   : t
                               );
                               setFormData({ ...formData, telefones: updated });
@@ -1217,6 +1240,11 @@ export function PatientModalDrawer({
 
         {/* Drawer Footer */}
         <div className="px-8 py-4 bg-white border-t border-[#F1F5F9] flex items-center justify-end gap-3">
+          {validationError && (
+            <p role="alert" className="mr-auto text-xs font-medium text-rose-700">
+              {validationError}
+            </p>
+          )}
           <button
             type="button"
             onClick={onClose}
@@ -1227,9 +1255,12 @@ export function PatientModalDrawer({
           <button
             type="button"
             onClick={handleSave}
-            className="px-6 py-2.5 rounded-xl bg-[#E11D48] hover:bg-[#BE123C] text-white text-xs font-semibold shadow-md shadow-[#E11D48]/25 flex items-center gap-2 transition-all cursor-pointer"
+            disabled={isSaving}
+            className="px-6 py-2.5 rounded-xl bg-[#E11D48] hover:bg-[#BE123C] disabled:opacity-60 text-white text-xs font-semibold shadow-md shadow-[#E11D48]/25 flex items-center gap-2 transition-all cursor-pointer"
           >
-            {saveSuccess ? (
+            {isSaving ? (
+              'Gravando...'
+            ) : saveSuccess ? (
               <>
                 <Check className="w-4 h-4" />
                 Gravado com sucesso!

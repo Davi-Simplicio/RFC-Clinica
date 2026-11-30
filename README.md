@@ -1,129 +1,118 @@
 # SaúdeFem — Sistema Clínico (RFCC Jaraguá do Sul)
 
-Aplicação web desenvolvida em **Next.js 16 (App Router + Turbopack)**, **TypeScript** e **Tailwind CSS**, reproduzindo fielmente os protótipos e telas em SVG da **Rede Feminina de Combate ao Câncer (RFCC) — Jaraguá do Sul / SC**.
+Front-end web do **SaúdeFem**, sistema de agenda e prontuário da **Rede Feminina de Combate ao Câncer (RFCC) — Jaraguá do Sul / SC**, desenvolvido em **Next.js 16 (App Router + Turbopack)**, **React 19**, **TypeScript** e **Tailwind CSS 4**, a partir dos protótipos em SVG.
+
+Todos os dados (pacientes, agenda, procedimentos e profissionais) vêm da API REST do repositório **RFC-Clinica-backend**. Nada é salvo no navegador além do token de sessão.
 
 ---
 
-## 🎨 Mapeamento dos Arquivos SVG para Telas e Componentes
-
-| Arquivo SVG | Tela / Funcionalidade | Componente Correspondente |
-| :--- | :--- | :--- |
-| `01 — Login.svg` | **Tela de Login e Seleção de Perfil** | [`LoginView.tsx`](file:///C:/Users/davii/RFC%20Clinica/src/components/LoginView.tsx) / rota [`/login`](file:///C:/Users/davii/RFC%20Clinica/src/app/login/page.tsx) |
-| `02 — Agenda (Dashboard).svg` | **Dashboard da Agenda do Dia** | [`AgendaView.tsx`](file:///C:/Users/davii/RFC%20Clinica/src/components/AgendaView.tsx), [`Sidebar.tsx`](file:///C:/Users/davii/RFC%20Clinica/src/components/Sidebar.tsx), [`TopBar.tsx`](file:///C:/Users/davii/RFC%20Clinica/src/components/TopBar.tsx) |
-| `03 — Modal Paciente (Dados Pessoais).svg` | **Gaveta da Paciente (Aba Dados Pessoais)** | [`PatientModalDrawer.tsx`](file:///C:/Users/davii/RFC%20Clinica/src/components/PatientModalDrawer.tsx) |
-| `03a — Modal Paciente (Endereço).svg` | **Gaveta da Paciente (Aba Endereço)** | [`PatientModalDrawer.tsx`](file:///C:/Users/davii/RFC%20Clinica/src/components/PatientModalDrawer.tsx) |
-| `03b — Modal Paciente (Contatos).svg` | **Gaveta da Paciente (Aba Contatos)** | [`PatientModalDrawer.tsx`](file:///C:/Users/davii/RFC%20Clinica/src/components/PatientModalDrawer.tsx) |
-| `03c — Modal Paciente (Recepção).svg` | **Gaveta da Paciente (Aba Recepção)** | [`PatientModalDrawer.tsx`](file:///C:/Users/davii/RFC%20Clinica/src/components/PatientModalDrawer.tsx) |
-| `03d — Modal Paciente (Anamnese).svg` | **Gaveta da Paciente (Aba Anamnese)** | [`PatientModalDrawer.tsx`](file:///C:/Users/davii/RFC%20Clinica/src/components/PatientModalDrawer.tsx) |
-| `04 — Modal WhatsApp.svg` | **Modal de Confirmação via WhatsApp** | [`WhatsAppModal.tsx`](file:///C:/Users/davii/RFC%20Clinica/src/components/WhatsAppModal.tsx) |
-
----
-
-## 🚀 Como Executar o Projeto
+## 🚀 Como executar
 
 ### Pré-requisitos
-- Node.js >= 18 (recomendado Node 20+)
-- npm ou pnpm
+- Node.js 20+ (testado com Node 24)
+- Back-end em execução (`RFC-Clinica-backend`, por padrão em `http://localhost:8080`)
 
-### 1. Instalar dependências (já instaladas neste diretório)
+### 1. Configurar a URL da API
 ```bash
-npm install
+cp .env.example .env.local   # ajuste NEXT_PUBLIC_API_URL se necessário
 ```
+Sem `.env.local`, o padrão é `http://localhost:8080/api`.
 
-### 2. Rodar em ambiente de desenvolvimento
+### 2. Instalar dependências
+```bash
+npm ci
+```
+O `package-lock.json` aponta para o registry público (`registry.npmjs.org`). Se você usa um mirror corporativo, basta configurá-lo no seu `~/.npmrc` — o npm troca o host automaticamente.
+
+### 3. Rodar em desenvolvimento
 ```bash
 npm run dev
 ```
-Acesse em seu navegador: [http://localhost:3000](http://localhost:3000)
+Acesse [http://localhost:3000](http://localhost:3000). Sem sessão, a aplicação redireciona para `/login`.
+No perfil `dev` do back-end existem usuários de teste (veja o README do back-end).
 
-### 3. Rodar build de produção
+### 4. Qualidade e build
 ```bash
-npm run build
+npm run lint        # ESLint (next/core-web-vitals)
+npm run typecheck   # next typegen + tsc
+npm test            # testes unitários (Vitest)
+npm run build       # build de produção
 npm run start
 ```
 
 ---
 
-## 🌟 Funcionalidades Implementadas
+## 🔐 Autenticação
 
-### 1. Autenticação e Perfis (`01 — Login.svg`)
-- Banner esquerdo vibrante com gradiente oficial e o brasão em alta resolução da **RFCC Jaraguá do Sul - SC** (`/public/rfcc-logo.png`).
-- Seletor de Perfis de Acesso:
-  - **Recepcionista** (Emília — Agenda e cadastro)
-  - **Médica** (Dra. Ana Beatriz — Consulta e anamnese)
-  - **Enfermeira** (Carla Silva — Procedimentos)
-- Campos de e-mail e senha com visualizador (mostrar/ocultar senha) e recuperação de senha.
-
-### 2. Agenda Clínica Interativa (`02 — Agenda (Dashboard).svg`)
-- **Filtros por Status em tempo real**:
-  - `Marcado` (Rosa / Magenta)
-  - `Em Andamento` (Âmbar)
-  - `Atendido` (Verde Esmeralda)
-  - `Faltou` (Cinza ardósia)
-- **Divisão por Períodos**: Manhã e Tarde com badge central de **"Intervalo · Almoço"**.
-- **Busca Global**: Filtra instantaneamente por nome da paciente, número de protocolo ou procedimento.
-- **Ações Rápidas**:
-  - Clique no card abre o Prontuário Completo da paciente.
-  - Ícone de WhatsApp direto no card.
-  - Alteração de status rápida via dropdown.
-  - Botão **+ Encaixe**: Inserção rápida de paciente para atendimento extra hoje.
-  - Botão **Atribuir Paciente**: Agendamento de paciente para médica responsável.
-
-### 3. Ficha Clínica & Prontuário (`03` a `03d`)
-Gaveta lateral (Drawer) animada com navegação em 5 abas:
-- **Dados Pessoais**: Identificação, tratamento, cálculo automático de idade a partir da data de nascimento, documentos (CPF e CNS com máscara).
-- **Endereço**: CEP com botão de busca e preenchimento automático integrado via API ViaCEP, logradouro, número, complemento, bairro, cidade, UF e código IBGE.
-- **Contatos**: Múltiplos telefones, tipo (Celular, Fixo, etc.), switch de WhatsApp e botão de adicionar novos telefones.
-- **Recepção**: Data da Última Menstruação (D.U.M.), Convênio médico (Particular, SUS, Unimed, etc.) e campo de observações.
-- **Anamnese**: Histórico reprodutivo (1ª relação, 1ª menstruação, paridade normal/cesárea, curetagem, aborto, anticoncepcional) e avaliação clínica (Câncer na Família, Mamas e Sintomas) com barra de ferramentas de formatação.
-- **Persistência**: Alterações são salvas em memória e sincronizadas com o `localStorage`.
-
-### 4. Integração com WhatsApp (`04 — Modal WhatsApp.svg`)
-- Modal com pré-visualização estilizada em balão de mensagem do WhatsApp.
-- Mensagem personalizada com nome, data, horário, procedimento e protocolo.
-- Campo de edição para ajustes antes do envio.
-- Botão **Abrir WhatsApp** que redireciona diretamente para a API `https://wa.me/` com a mensagem pré-formatada.
-
-### 5. Gestão de Pacientes (Aba "Pacientes")
-- Tabela com lista de todas as pacientes cadastradas.
-- Busca por nome, CPF e filtro por plano de saúde/convênio.
-- Botão **+ Novo Paciente** que permite cadastrar novas mulheres com a ficha completa.
+- `POST /api/auth/login` retorna um **token JWT**; ele é guardado no `sessionStorage` (expira ao fechar a aba ou quando o token vence).
+- Todas as chamadas à API enviam `Authorization: Bearer <token>`.
+- Se a API responder **401** (token inválido/expirado), a sessão é encerrada e o usuário volta para `/login`.
+- Nome, perfil e e-mail exibidos na barra lateral e no topo são os do usuário autenticado.
 
 ---
 
-## 📁 Estrutura do Projeto
+## 🌟 Funcionalidades
+
+### Login (`01 — Login.svg`)
+- Seletor de perfil (atalho para os e-mails de teste), e-mail e senha com mostrar/ocultar.
+- Mensagens de erro da API exibidas no formulário.
+- "Esqueceu a senha?" orienta a procurar o administrador (recuperação por e-mail ainda não implementada no back-end).
+
+### Agenda (`02 — Agenda (Dashboard).svg`)
+- Visualização **Dia / Semana / Mês** a partir da data selecionada (padrão: hoje), com navegação anterior/próximo, seletor de data e atalho "Hoje".
+- Filtros por status (Marcado, Em andamento, Atendido, Faltou) e busca por paciente, protocolo ou procedimento.
+- Divisão Manhã / Tarde, alteração rápida de status, WhatsApp no card.
+- **+ Encaixe** e **Atribuir Paciente**: formulário único (`AppointmentFormModal`) com paciente, profissional e procedimento carregados da API, data, horário e duração. O protocolo é gerado pelo back-end.
+
+### Ficha da paciente (`03` a `03d`)
+Gaveta lateral com 5 abas: Dados Pessoais, Endereço (busca de CEP via ViaCEP), Contatos, Recepção e Anamnese.
+Antes de gravar, o front valida nome, data de nascimento (no passado), CPF (dígitos verificadores) e D.U.M.; o back-end repete as validações. A gaveta só fecha quando a API confirma a gravação.
+
+### WhatsApp (`04 — Modal WhatsApp.svg`)
+Mensagem pré-formatada com data, horário, procedimento e protocolo; abre `https://wa.me/`. O envio é bloqueado se a paciente não tiver telefone.
+
+### Pacientes
+Lista com busca por nome/CPF e filtro por convênio, cadastro e exclusão.
+
+---
+
+## 📁 Estrutura
 
 ```
-RFC Clinica/
-├── public/
-│   ├── rfcc-logo.png           # Logotipo oficial da RFCC Jaraguá do Sul extraído do SVG
-│   └── svgs/                   # Arquivos SVG originais de referência
+RFC-Clinica/
+├── docs/
+│   ├── design/                 # SVGs originais, previews e script render_previews.py
+│   └── screenshots/            # Capturas da aplicação
+├── public/rfcc-logo.png
 ├── src/
 │   ├── app/
-│   │   ├── globals.css         # Configurações de estilo Tailwind CSS v4
-│   │   ├── layout.tsx          # Layout raiz e metadados SaúdeFem
-│   │   ├── page.tsx            # Página principal integrando Dashboard, Agenda, Drawer e Modais
-│   │   └── login/
-│   │       └── page.tsx        # Rota dedicada para a tela de Login
+│   │   ├── layout.tsx          # Layout raiz (pt-BR) e metadados
+│   │   ├── page.tsx            # Dashboard (exige sessão; carrega dados da API)
+│   │   └── login/page.tsx      # Login e criação da sessão
 │   ├── components/
-│   │   ├── LoginView.tsx       # Tela de login (01 — Login.svg)
-│   │   ├── Sidebar.tsx         # Barra lateral de navegação (02 — Agenda)
-│   │   ├── TopBar.tsx          # Barra superior com busca e perfil
-│   │   ├── AgendaView.tsx      # Agenda do Dia e timeline (02 — Agenda)
-│   │   ├── PatientsView.tsx    # Listagem e gestão de pacientes
-│   │   ├── PatientModalDrawer.tsx # Gaveta da paciente com 5 abas (03 a 03d)
-│   │   ├── WhatsAppModal.tsx   # Modal de WhatsApp (04 — Modal WhatsApp)
-│   │   ├── EncaixeModal.tsx    # Modal de encaixe rápido
-│   │   ├── AtribuirModal.tsx   # Modal de atribuição de consulta
-│   │   ├── HelpModal.tsx       # Guia do sistema
-│   │   └── SettingsModal.tsx   # Configurações e restauração de dados
-│   ├── data/
-│   │   └── mockData.ts         # Dados clínicos iniciais espelhando os protótipos
-│   ├── types/
-│   │   └── index.ts            # Tipagens TypeScript (Patient, Appointment, Role, etc.)
-│   └── utils/
-│       └── helpers.ts          # Máscaras de CPF, CEP, Telefone, cálculo de idade e ViaCEP
-├── package.json
-├── tsconfig.json
-└── README.md
+│   │   ├── LoginView.tsx
+│   │   ├── Sidebar.tsx / TopBar.tsx
+│   │   ├── AgendaView.tsx
+│   │   ├── PatientsView.tsx
+│   │   ├── PatientModalDrawer.tsx
+│   │   ├── AppointmentFormModal.tsx   # Encaixe e atribuição
+│   │   ├── WhatsAppModal.tsx
+│   │   ├── HelpModal.tsx / SettingsModal.tsx
+│   ├── services/
+│   │   ├── api.ts              # Cliente REST (token, erros, mapeamento DTO ↔ tela)
+│   │   ├── session.ts          # Sessão JWT no sessionStorage
+│   │   └── useSession.ts       # Hook (useSyncExternalStore)
+│   ├── types/index.ts
+│   └── utils/helpers.ts        # Datas, máscaras, validação de CPF, ViaCEP
+├── .env.example
+└── vitest.config.mts
 ```
+
+### Mapeamento dos SVGs
+
+| Arquivo (`docs/design/`) | Tela | Componente |
+| :--- | :--- | :--- |
+| `01 — Login.svg` | Login | `LoginView.tsx`, `app/login/page.tsx` |
+| `02 — Agenda (Dashboard).svg` | Agenda | `AgendaView.tsx`, `Sidebar.tsx`, `TopBar.tsx` |
+| `03` a `03d — Modal Paciente (...)` | Ficha da paciente | `PatientModalDrawer.tsx` |
+| `04 — Modal WhatsApp.svg` | WhatsApp | `WhatsAppModal.tsx` |

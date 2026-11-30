@@ -67,10 +67,38 @@ export interface Appointment {
   horario: string; // e.g. "07:40"
   periodo: 'MANHÃ' | 'TARDE' | 'NOITE';
   duracao: string; // e.g. "20 min"
-  data: string; // e.g. "01/09/2026"
+  data: string; // dd/mm/aaaa (exibicao)
+  dataIso: string; // aaaa-mm-dd (filtros)
   pacienteId: string;
   pacienteNome: string;
   procedimento: string;
   medica: string;
+  profissionalId: string;
   status: AppointmentStatus;
+}
+
+export interface Procedure {
+  id: number;
+  codigo: string;
+  nome: string;
+  duracaoPadraoMinutos: number;
+  ativo: boolean;
+}
+
+export interface Professional {
+  id: number;
+  nomeCompleto: string;
+  perfil: 'MEDICA' | 'ENFERMEIRA' | 'RECEPCIONISTA';
+  especialidade: string | null;
+}
+
+/** Dados para criar um agendamento ou encaixe (o protocolo e gerado pelo back-end). */
+export interface NewAppointmentInput {
+  pacienteId: string;
+  dataIso: string; // aaaa-mm-dd
+  horario: string; // HH:mm
+  duracaoMinutos: number;
+  profissionalId: number;
+  procedimentoId: number;
+  encaixe: boolean;
 }

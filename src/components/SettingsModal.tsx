@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { X, Settings, RotateCcw, Building2, Bell, Check } from 'lucide-react';
+import { X, Settings, RotateCcw, Check } from 'lucide-react';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -106,16 +106,13 @@ export function SettingsModal({
             <button
               type="button"
               onClick={() => {
-                if (confirm('Deseja restaurar todos os dados e agendamentos de exemplo do Figma?')) {
-                  onResetData();
-                  alert('Dados restaurados com sucesso!');
-                  onClose();
-                }
+                onResetData();
+                onClose();
               }}
               className="w-full py-2.5 px-3 rounded-xl border border-dashed border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              Restaurar dados originais de demonstração
+              Recarregar dados da API
             </button>
           </div>
         </div>

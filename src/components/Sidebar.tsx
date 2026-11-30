@@ -3,11 +3,13 @@
 import React from 'react';
 import { Heart, Calendar, Users, Settings, LogOut } from 'lucide-react';
 import { Role } from '../types';
+import { getInitial, getRoleLabel } from '../utils/helpers';
 
 interface SidebarProps {
   currentTab: 'agenda' | 'pacientes';
   onSelectTab: (tab: 'agenda' | 'pacientes') => void;
   userRole: Role;
+  userName: string;
   userEmail: string;
   onLogout: () => void;
   onOpenSettings?: () => void;
@@ -17,22 +19,16 @@ export function Sidebar({
   currentTab,
   onSelectTab,
   userRole,
+  userName,
   userEmail,
   onLogout,
   onOpenSettings,
 }: SidebarProps) {
-  const getRoleDisplay = () => {
-    switch (userRole) {
-      case 'recepcionista':
-        return { name: 'Emília', role: 'Recepcionista', initial: 'E' };
-      case 'medica':
-        return { name: 'Dra. Ana Beatriz', role: 'Médica Ginecologista', initial: 'A' };
-      case 'enfermeira':
-        return { name: 'Carla Silva', role: 'Enfermeira Chefe', initial: 'C' };
-    }
+  const user = {
+    name: userName,
+    role: getRoleLabel(userRole),
+    initial: getInitial(userName),
   };
-
-  const user = getRoleDisplay();
 
   return (
     <aside className="w-64 bg-white border-r border-[#F1F5F9] flex flex-col justify-between shrink-0 h-screen sticky top-0 select-none">
@@ -107,8 +103,8 @@ export function Sidebar({
               <p className="text-xs font-bold text-[#1E293B] truncate leading-tight">
                 {user.name}
               </p>
-              <p className="text-[10px] text-[#64748B] truncate mt-0.5">
-                {user.role}
+              <p className="text-[10px] text-[#64748B] truncate mt-0.5" title={userEmail}>
+                {user.role} · {userEmail}
               </p>
             </div>
           </div>

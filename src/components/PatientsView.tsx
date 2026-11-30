@@ -2,14 +2,12 @@
 
 import React, { useState } from 'react';
 import {
-  Users,
   UserPlus,
   Search,
   MessageSquare,
   FileText,
   MapPin,
   Phone,
-  ChevronRight,
   Filter,
   Trash2,
 } from 'lucide-react';

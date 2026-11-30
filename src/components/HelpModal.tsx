@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { X, Heart, Calendar, MessageSquare, FileText, CheckCircle2 } from 'lucide-react';
+import { X, Heart } from 'lucide-react';
 
 interface HelpModalProps {
   isOpen: boolean;

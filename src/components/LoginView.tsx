@@ -4,16 +4,17 @@ import React, { useState } from 'react';
 import Image from 'next/image';
 import { Heart, Mail, Lock, Eye, EyeOff } from 'lucide-react';
 import { Role } from '../types';
-import { loginApi, mapRoleFromApi } from '../services/api';
+import { AuthUserResponse, loginApi } from '../services/api';
 
 interface LoginViewProps {
-  onLogin: (role: Role, userEmail: string) => void;
+  /** Chamado apos autenticacao bem-sucedida, com o usuario e o token JWT. */
+  onLogin: (user: AuthUserResponse) => void;
 }
 
 export function LoginView({ onLogin }: LoginViewProps) {
   const [selectedRole, setSelectedRole] = useState<Role>('recepcionista');
   const [email, setEmail] = useState('recepcao@rfcc.org.br');
-  const [password, setPassword] = useState('rfcc2026');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showForgotModal, setShowForgotModal] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -63,7 +64,10 @@ export function LoginView({ onLogin }: LoginViewProps) {
     setIsLoading(true);
     try {
       const user = await loginApi(email, password);
-      onLogin(mapRoleFromApi(user.perfil), user.email);
+      if (!user.token) {
+        throw new Error('A API não retornou um token de acesso.');
+      }
+      onLogin(user);
     } catch (err) {
       setErrorMessage(
         err instanceof Error
@@ -242,7 +246,7 @@ export function LoginView({ onLogin }: LoginViewProps) {
 
           {/* Footer note */}
           <p className="mt-8 text-center text-xs text-[#94A3B8]">
-            Acesso restrito a profissionais autorizados · SaúdeFem © 2026
+            Acesso restrito a profissionais autorizados · SaúdeFem
           </p>
         </div>
       </div>
@@ -253,25 +257,16 @@ export function LoginView({ onLogin }: LoginViewProps) {
           <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl border border-slate-100">
             <h3 className="font-bold text-[#1E293B] text-lg mb-2">Recuperar Senha</h3>
             <p className="text-sm text-[#64748B] mb-4">
-              Um link de redefinição de acesso será enviado para o e-mail: <strong className="text-[#1E293B]">{email}</strong>
+              A redefinição de senha ainda não está disponível pelo sistema. Solicite a troca de senha
+              ao administrador da RFCC informando o e-mail <strong className="text-[#1E293B]">{email}</strong>.
             </p>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowForgotModal(false)}
-                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  alert(`Link de recuperação enviado com sucesso para ${email}!`);
-                  setShowForgotModal(false);
-                }}
                 className="px-4 py-2 text-xs font-semibold text-white bg-[#E11D48] hover:bg-[#BE123C] rounded-lg"
               >
-                Enviar link
+                Entendi
               </button>
             </div>
           </div>
