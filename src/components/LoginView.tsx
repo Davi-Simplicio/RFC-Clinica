@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Image from 'next/image';
 import { Heart, Mail, Lock, Eye, EyeOff } from 'lucide-react';
 import { Role } from '../types';
+import { loginApi, mapRoleFromApi } from '../services/api';
 
 interface LoginViewProps {
   onLogin: (role: Role, userEmail: string) => void;
@@ -12,9 +13,11 @@ interface LoginViewProps {
 export function LoginView({ onLogin }: LoginViewProps) {
   const [selectedRole, setSelectedRole] = useState<Role>('recepcionista');
   const [email, setEmail] = useState('recepcao@rfcc.org.br');
-  const [password, setPassword] = useState('••••••••');
+  const [password, setPassword] = useState('rfcc2026');
   const [showPassword, setShowPassword] = useState(false);
   const [showForgotModal, setShowForgotModal] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const roles = [
     {
@@ -54,9 +57,22 @@ export function LoginView({ onLogin }: LoginViewProps) {
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    onLogin(selectedRole, email);
+    setErrorMessage(null);
+    setIsLoading(true);
+    try {
+      const user = await loginApi(email, password);
+      onLogin(mapRoleFromApi(user.perfil), user.email);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível conectar à API. Verifique se o back-end está em execução.'
+      );
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -208,12 +224,19 @@ export function LoginView({ onLogin }: LoginViewProps) {
               </div>
             </div>
 
+            {errorMessage && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
+                {errorMessage}
+              </div>
+            )}
+
             {/* Login Button */}
             <button
               type="submit"
-              className="w-full py-3 px-4 bg-[#E11D48] hover:bg-[#BE123C] active:scale-[0.99] text-white font-semibold rounded-xl text-sm shadow-md shadow-[#E11D48]/25 transition-all flex items-center justify-center gap-2 cursor-pointer"
+              disabled={isLoading}
+              className="w-full py-3 px-4 bg-[#E11D48] hover:bg-[#BE123C] disabled:opacity-60 active:scale-[0.99] text-white font-semibold rounded-xl text-sm shadow-md shadow-[#E11D48]/25 transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
-              Entrar no Sistema
+              {isLoading ? 'Autenticando...' : 'Entrar no Sistema'}
             </button>
           </form>
 

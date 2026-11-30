@@ -1,8 +1,16 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Role, Patient, Appointment, AppointmentStatus } from '../types';
-import { initialPatients, initialAppointments } from '../data/mockData';
+import {
+  fetchPatientsApi,
+  createPatientApi,
+  updatePatientApi,
+  deletePatientApi,
+  fetchAppointmentsApi,
+  createAppointmentApi,
+  updateAppointmentStatusApi,
+} from '../services/api';
 import { LoginView } from '../components/LoginView';
 import { Sidebar } from '../components/Sidebar';
 import { TopBar } from '../components/TopBar';
@@ -22,9 +30,11 @@ export default function Home() {
   const [currentTab, setCurrentTab] = useState<'agenda' | 'pacientes'>('agenda');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
-  // Main data states
-  const [patients, setPatients] = useState<Patient[]>(initialPatients);
-  const [appointments, setAppointments] = useState<Appointment[]>(initialAppointments);
+  // Main data states loaded from REST API
+  const [patients, setPatients] = useState<Patient[]>([]);
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [isLoadingData, setIsLoadingData] = useState<boolean>(true);
+  const [apiError, setApiError] = useState<string | null>(null);
 
   // Modals and Drawers
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
@@ -36,6 +46,33 @@ export default function Home() {
   const [isHelpOpen, setIsHelpOpen] = useState<boolean>(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
 
+  const loadDataFromApi = useCallback(async () => {
+    setIsLoadingData(true);
+    setApiError(null);
+    try {
+      const [patientsData, appointmentsData] = await Promise.all([
+        fetchPatientsApi(),
+        fetchAppointmentsApi(),
+      ]);
+      setPatients(patientsData);
+      setAppointments(appointmentsData);
+    } catch (err) {
+      setApiError(
+        err instanceof Error
+          ? err.message
+          : 'Erro ao conectar à API REST (http://localhost:8080/api).'
+      );
+    } finally {
+      setIsLoadingData(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      loadDataFromApi();
+    }
+  }, [isAuthenticated, loadDataFromApi]);
+
   // Query params for direct deep-linking
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -45,8 +82,10 @@ export default function Home() {
     if (tabParam === 'agenda') setCurrentTab('agenda');
 
     const openParam = params.get('open');
-    if (openParam) {
-      const app = appointments.find((a) => a.id === openParam || a.pacienteId === openParam) || appointments[0];
+    if (openParam && appointments.length > 0 && patients.length > 0) {
+      const app =
+        appointments.find((a) => a.id === openParam || a.pacienteId === openParam) ||
+        appointments[0];
       const pat = patients.find((p) => p.id === app.pacienteId) || patients[0];
       setSelectedPatient(pat);
       setSelectedAppointment(app);
@@ -54,11 +93,9 @@ export default function Home() {
     }
 
     const whatsParam = params.get('whatsapp');
-    if (whatsParam) {
-      const app = appointments[0];
-      const pat = patients[0];
-      setSelectedPatient(pat);
-      setSelectedAppointment(app);
+    if (whatsParam && appointments.length > 0 && patients.length > 0) {
+      setSelectedPatient(patients[0]);
+      setSelectedAppointment(appointments[0]);
       setIsWhatsAppOpen(true);
     }
 
@@ -67,25 +104,6 @@ export default function Home() {
     if (params.get('help')) setIsHelpOpen(true);
     if (params.get('settings')) setIsSettingsOpen(true);
   }, [appointments, patients]);
-
-  // Save to localStorage
-  const savePatientsData = (updated: Patient[]) => {
-    setPatients(updated);
-    try {
-      localStorage.setItem('rfcc_patients', JSON.stringify(updated));
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
-  const saveAppointmentsData = (updated: Appointment[]) => {
-    setAppointments(updated);
-    try {
-      localStorage.setItem('rfcc_appointments', JSON.stringify(updated));
-    } catch (e) {
-      console.error(e);
-    }
-  };
 
   const handleLogin = (role: Role, email: string) => {
     setUserRole(role);
@@ -99,57 +117,8 @@ export default function Home() {
 
   // Open drawer for appointment
   const handleSelectAppointment = (app: Appointment) => {
-    const pat = patients.find((p) => p.id === app.pacienteId) || {
-      id: app.pacienteId,
-      nomeCompleto: app.pacienteNome,
-      tratamento: 'Sra.',
-      genero: 'Feminino',
-      dataNascimento: '1985-06-14',
-      estadoCivil: 'Casada',
-      cutis: 'Parda',
-      naturalidade: 'Goiânia, GO',
-      escolaridade: 'Ensino Superior',
-      cpf: '892.341.076-15',
-      cns: '700 0000 0000 0000',
-      endereco: {
-        cep: '74215-010',
-        logradouro: 'Rua das Flores',
-        numero: '142',
-        complemento: 'Apto 302',
-        bairro: 'Setor Bueno',
-        cidade: 'Goiânia',
-        estado: 'GO',
-        codigoIbge: '5208707',
-      },
-      telefones: [
-        {
-          id: 'tel-1',
-          numero: '(62) 9 8821-4537',
-          tipo: 'Celular',
-          hasWhatsApp: true,
-        },
-      ],
-      recepcao: {
-        dum: '2026-08-05',
-        planoSaude: 'Particular',
-        observacoes: 'Observações adicionais para a equipe de recepção...',
-      },
-      anamnese: {
-        primeiraRelacao: '16',
-        primeiraMenstruacao: '13',
-        anoUltimaMenstruacao: '2026',
-        anoUltimoParto: '2018',
-        partosNormais: 0,
-        partosCesaria: 0,
-        curetagemAno: '2020',
-        cauterizacaoAno: '2022',
-        dejaAborto: false,
-        tomaAnticoncepcional: false,
-        cancerFamilia: 'Histórico de câncer na família relatado.',
-        mamas: 'Exame de mama realizado.',
-        sintomas: 'Sintomas ginecológicos de rotina.',
-      },
-    };
+    const pat = patients.find((p) => p.id === app.pacienteId) || null;
+    if (!pat) return;
     setSelectedPatient(pat);
     setSelectedAppointment(app);
     setIsDrawerOpen(true);
@@ -157,7 +126,6 @@ export default function Home() {
 
   // Open drawer for patient directly
   const handleSelectPatient = (patient: Patient) => {
-    // find if patient has appointment today
     const app = appointments.find((a) => a.pacienteId === patient.id) || null;
     setSelectedPatient(patient);
     setSelectedAppointment(app);
@@ -167,8 +135,8 @@ export default function Home() {
   // Register new patient
   const handleNewPatient = () => {
     const newPat: Patient = {
-      id: `pac-${Date.now()}`,
-      nomeCompleto: 'Nova Paciente',
+      id: 'new',
+      nomeCompleto: '',
       tratamento: 'Sra.',
       genero: 'Feminino',
       dataNascimento: '1990-01-01',
@@ -179,7 +147,7 @@ export default function Home() {
       cpf: '',
       cns: '',
       endereco: {
-        cep: '',
+        cep: '89251-000',
         logradouro: '',
         numero: '',
         complemento: '',
@@ -237,57 +205,107 @@ export default function Home() {
     setIsWhatsAppOpen(true);
   };
 
-  const handleSavePatient = (updatedPatient: Patient) => {
-    const exists = patients.some((p) => p.id === updatedPatient.id);
-    let updatedList: Patient[];
-    if (exists) {
-      updatedList = patients.map((p) =>
-        p.id === updatedPatient.id ? updatedPatient : p
-      );
-    } else {
-      updatedList = [updatedPatient, ...patients];
-    }
-    savePatientsData(updatedList);
+  const handleSavePatient = async (updatedPatient: Patient) => {
+    setApiError(null);
+    try {
+      const isNew =
+        updatedPatient.id === 'new' ||
+        !patients.some((p) => p.id === updatedPatient.id);
 
-    // Update appointment patient name if changed
-    const updatedApps = appointments.map((a) =>
-      a.pacienteId === updatedPatient.id
-        ? { ...a, pacienteNome: updatedPatient.nomeCompleto }
-        : a
-    );
-    saveAppointmentsData(updatedApps);
-    setSelectedPatient(updatedPatient);
+      const saved = isNew
+        ? await createPatientApi(updatedPatient)
+        : await updatePatientApi(updatedPatient.id, updatedPatient);
+
+      setPatients((prev) =>
+        isNew
+          ? [saved, ...prev]
+          : prev.map((p) => (p.id === saved.id ? saved : p))
+      );
+
+      setAppointments((prev) =>
+        prev.map((a) =>
+          a.pacienteId === saved.id
+            ? { ...a, pacienteNome: saved.nomeCompleto }
+            : a
+        )
+      );
+      setSelectedPatient(saved);
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Erro ao salvar paciente na API.';
+      setApiError(msg);
+      alert(msg);
+    }
   };
 
-  const handleUpdateStatus = (
+  const handleDeletePatient = async (patient: Patient) => {
+    if (
+      !window.confirm(
+        `Deseja realmente excluir a paciente "${patient.nomeCompleto}"?`
+      )
+    ) {
+      return;
+    }
+    setApiError(null);
+    try {
+      await deletePatientApi(patient.id);
+      setPatients((prev) => prev.filter((p) => p.id !== patient.id));
+      setAppointments((prev) =>
+        prev.filter((a) => a.pacienteId !== patient.id)
+      );
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Erro ao excluir paciente na API.';
+      setApiError(msg);
+      alert(msg);
+    }
+  };
+
+  const handleUpdateStatus = async (
     appointmentId: string,
     status: AppointmentStatus
   ) => {
-    const updated = appointments.map((a) =>
-      a.id === appointmentId ? { ...a, status } : a
-    );
-    saveAppointmentsData(updated);
-    if (selectedAppointment && selectedAppointment.id === appointmentId) {
-      setSelectedAppointment({ ...selectedAppointment, status });
+    setApiError(null);
+    try {
+      const updated = await updateAppointmentStatusApi(appointmentId, status);
+      setAppointments((prev) =>
+        prev.map((a) => (a.id === updated.id ? updated : a))
+      );
+      if (selectedAppointment && selectedAppointment.id === updated.id) {
+        setSelectedAppointment(updated);
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Erro ao atualizar status do agendamento.';
+      setApiError(msg);
+      alert(msg);
     }
   };
 
-  const handleAddAppointment = (newApp: Appointment) => {
-    const updated = [newApp, ...appointments];
-    saveAppointmentsData(updated);
+  const handleAddAppointment = async (newApp: Appointment) => {
+    setApiError(null);
+    try {
+      const created = await createAppointmentApi(newApp, isEncaixeOpen);
+      setAppointments((prev) => [...prev, created]);
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Erro ao criar agendamento na API.';
+      setApiError(msg);
+      alert(msg);
+    }
   };
 
   const handleResetData = () => {
-    savePatientsData(initialPatients);
-    saveAppointmentsData(initialAppointments);
+    loadDataFromApi();
   };
 
-  // If not logged in, show faithful Login View (01 - Login.svg)
+  // If not logged in, show Login View
   if (!isAuthenticated) {
     return <LoginView onLogin={handleLogin} />;
   }
 
-  // Dashboard View (02 - Agenda Dashboard + Drawers and Modals)
   return (
     <div className="flex h-screen w-full bg-[#F8FAFC] overflow-hidden text-[#1E293B]">
       {/* Sidebar */}
@@ -310,9 +328,29 @@ export default function Home() {
           onOpenHelp={() => setIsHelpOpen(true)}
         />
 
+        {/* API status / error banner */}
+        {apiError && (
+          <div className="mx-8 mt-4 px-4 py-3 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-between gap-4 text-xs text-rose-800">
+            <span>
+              <strong>Falha na comunicação com a API REST:</strong> {apiError}
+            </span>
+            <button
+              type="button"
+              onClick={loadDataFromApi}
+              className="px-3 py-1.5 rounded-lg bg-[#E11D48] text-white font-semibold hover:bg-[#BE123C] cursor-pointer shrink-0"
+            >
+              Tentar novamente
+            </button>
+          </div>
+        )}
+
         {/* Dynamic Views */}
         <main className="flex-1 overflow-y-auto">
-          {currentTab === 'agenda' ? (
+          {isLoadingData ? (
+            <div className="p-12 text-center text-sm text-[#64748B]">
+              Carregando dados da API REST...
+            </div>
+          ) : currentTab === 'agenda' ? (
             <AgendaView
               appointments={appointments}
               searchQuery={searchQuery}
@@ -328,12 +366,13 @@ export default function Home() {
               onSelectPatient={handleSelectPatient}
               onNewPatient={handleNewPatient}
               onOpenWhatsApp={handleOpenWhatsAppFromPatient}
+              onDeletePatient={handleDeletePatient}
             />
           )}
         </main>
       </div>
 
-      {/* Patient Drawer (03, 03a, 03b, 03c, 03d) */}
+      {/* Patient Drawer */}
       <PatientModalDrawer
         isOpen={isDrawerOpen}
         onClose={() => setIsDrawerOpen(false)}
@@ -347,7 +386,7 @@ export default function Home() {
         }}
       />
 
-      {/* WhatsApp Modal (04 - Modal WhatsApp.svg) */}
+      {/* WhatsApp Modal */}
       <WhatsAppModal
         isOpen={isWhatsAppOpen}
         onClose={() => setIsWhatsAppOpen(false)}
@@ -355,7 +394,7 @@ export default function Home() {
         appointment={selectedAppointment}
       />
 
-      {/* Encaixe Modal (+ Encaixe) */}
+      {/* Encaixe Modal */}
       <EncaixeModal
         isOpen={isEncaixeOpen}
         onClose={() => setIsEncaixeOpen(false)}
@@ -363,7 +402,7 @@ export default function Home() {
         onAddAppointment={handleAddAppointment}
       />
 
-      {/* Atribuir Modal (Atribuir Paciente) */}
+      {/* Atribuir Modal */}
       <AtribuirModal
         isOpen={isAtribuirOpen}
         onClose={() => setIsAtribuirOpen(false)}
@@ -372,10 +411,7 @@ export default function Home() {
       />
 
       {/* Help Modal */}
-      <HelpModal
-        isOpen={isHelpOpen}
-        onClose={() => setIsHelpOpen(false)}
-      />
+      <HelpModal isOpen={isHelpOpen} onClose={() => setIsHelpOpen(false)} />
 
       {/* Settings Modal */}
       <SettingsModal

@@ -11,6 +11,7 @@ import {
   Phone,
   ChevronRight,
   Filter,
+  Trash2,
 } from 'lucide-react';
 import { Patient } from '../types';
 import { calculateAge } from '../utils/helpers';
@@ -20,6 +21,7 @@ interface PatientsViewProps {
   onSelectPatient: (patient: Patient) => void;
   onNewPatient: () => void;
   onOpenWhatsApp: (patient: Patient) => void;
+  onDeletePatient?: (patient: Patient) => void;
 }
 
 export function PatientsView({
@@ -27,6 +29,7 @@ export function PatientsView({
   onSelectPatient,
   onNewPatient,
   onOpenWhatsApp,
+  onDeletePatient,
 }: PatientsViewProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [planFilter, setPlanFilter] = useState('todos');
@@ -188,6 +191,16 @@ export function PatientsView({
                         >
                           <FileText className="w-4 h-4" />
                         </button>
+                        {onDeletePatient && (
+                          <button
+                            type="button"
+                            onClick={() => onDeletePatient(patient)}
+                            className="p-2 rounded-xl text-[#64748B] hover:text-[#DC2626] hover:bg-[#FEF2F2] border border-transparent hover:border-[#FECACA] transition-colors cursor-pointer"
+                            title="Excluir Paciente"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
